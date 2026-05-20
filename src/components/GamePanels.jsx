@@ -64,6 +64,46 @@ function LeftPanel({ room, socket, myId, showToast }) {
           ))}
         </div>
       </div>
+
+      {/* Declare Bankruptcy (Bottom Left Sidebar) */}
+      {(() => {
+        const me = room.players.find(p => p.id === myId);
+        if (room.gameState !== 'PLAYING' || !me || me.isBankrupt) return null;
+
+        const handleBankrupt = () => {
+          if (!window.confirm('Are you sure you want to declare bankruptcy? You will be eliminated from the game.')) return;
+          socket.emit('declare_bankruptcy', { roomCode: room.code });
+        };
+
+        return (
+          <div style={{ marginTop: '4px', padding: '2px' }}>
+            <button
+              className="btn btn-danger btn-full btn-sm"
+              onClick={handleBankrupt}
+              id="btn-bankrupt-sidebar"
+              style={{
+                background: 'rgba(248, 81, 73, 0.08)',
+                border: '1px solid rgba(248, 81, 73, 0.18)',
+                color: 'var(--red)',
+                padding: '8px 12px',
+                fontWeight: 600,
+                fontSize: '0.72rem',
+                transition: 'all 0.2s ease',
+              }}
+              onMouseEnter={e => {
+                e.target.style.background = 'var(--red)';
+                e.target.style.color = '#fff';
+              }}
+              onMouseLeave={e => {
+                e.target.style.background = 'rgba(248, 81, 73, 0.08)';
+                e.target.style.color = 'var(--red)';
+              }}
+            >
+              Declare Bankruptcy
+            </button>
+          </div>
+        );
+      })()}
     </>
   );
 }
@@ -263,7 +303,7 @@ function RightPanel({ room, socket, myId, showToast }) {
                   <div style={{
                     width: '16px', height: '16px', borderRadius: '50%',
                     background: owner.avatar,
-                    display: 'flex', alignItems: 'center', justifycontent: 'center',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: '7px', fontWeight: 'bold', color: '#fff', flexShrink: 0,
                   }} title={owner.name}>
                     {owner.name.substring(0, 2).toUpperCase()}
@@ -331,9 +371,8 @@ function TradePanel({ room, socket, myId, me, showToast }) {
     });
   };
 
-  const toggleProp = (arr, setArr, id) => {
-    setArr(arr.includes(id) ? arr.filter(x => x !== id) : [...arr, id]);
-  };
+  const availableMyProps = myProps.filter(p => !giveProps.includes(p.id));
+  const availableTargetProps = targetProps.filter(p => !receiveProps.includes(p.id));
 
   return (
     <div className="panel-body" style={{ maxHeight: '290px', overflowY: 'auto', gap: '10px' }}>
@@ -407,51 +446,95 @@ function TradePanel({ room, socket, myId, me, showToast }) {
         </div>
       </div>
 
-      {/* Give Properties */}
-      {myProps.length > 0 && (
-        <div>
-          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '4px' }}>
-            Offer Properties:
+      {/* Give Properties Dropdown */}
+      <div className="input-group">
+        <label>Offer Properties</label>
+        <select
+          className="input"
+          value=""
+          disabled={myProps.length === 0}
+          onChange={e => {
+            if (e.target.value) {
+              setGiveProps([...giveProps, parseInt(e.target.value)]);
+            }
+          }}
+          style={{ padding: '6px 10px', fontSize: '0.8rem' }}
+        >
+          <option value="">
+            {myProps.length === 0 ? "No properties owned" : "Add property to offer..."}
+          </option>
+          {availableMyProps.map(sp => (
+            <option key={sp.id} value={sp.id}>{sp.name}</option>
+          ))}
+        </select>
+        
+        {giveProps.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+            {giveProps.map(id => {
+              const sp = BOARD_SPACES[id];
+              if (!sp) return null;
+              return (
+                <div key={id} className="trade-tag">
+                  <span className="trade-tag-dot" style={{ background: GROUP_COLORS[sp.group] || '#666' }} />
+                  <span className="trade-tag-name">{sp.name}</span>
+                  <button
+                    type="button"
+                    className="trade-tag-remove"
+                    onClick={() => setGiveProps(giveProps.filter(x => x !== id))}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', maxHeight: '80px', overflowY: 'auto' }}>
-            {myProps.map(sp => (
-              <label key={sp.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.75rem' }}>
-                <input
-                  type="checkbox"
-                  checked={giveProps.includes(sp.id)}
-                  onChange={() => toggleProp(giveProps, setGiveProps, sp.id)}
-                  style={{ accentColor: 'var(--gold)' }}
-                />
-                <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: GROUP_COLORS[sp.group] || '#666' }} />
-                {sp.name}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Receive Properties */}
-      {targetProps.length > 0 && (
-        <div>
-          <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600, marginBottom: '4px' }}>
-            Request Properties:
+      {/* Receive Properties Dropdown */}
+      <div className="input-group">
+        <label>Request Properties</label>
+        <select
+          className="input"
+          value=""
+          disabled={!targetId || targetProps.length === 0}
+          onChange={e => {
+            if (e.target.value) {
+              setReceiveProps([...receiveProps, parseInt(e.target.value)]);
+            }
+          }}
+          style={{ padding: '6px 10px', fontSize: '0.8rem' }}
+        >
+          <option value="">
+            {!targetId ? "Select trade partner first" : targetProps.length === 0 ? "Partner owns no properties" : "Add property to request..."}
+          </option>
+          {availableTargetProps.map(sp => (
+            <option key={sp.id} value={sp.id}>{sp.name}</option>
+          ))}
+        </select>
+        
+        {receiveProps.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '4px' }}>
+            {receiveProps.map(id => {
+              const sp = BOARD_SPACES[id];
+              if (!sp) return null;
+              return (
+                <div key={id} className="trade-tag">
+                  <span className="trade-tag-dot" style={{ background: GROUP_COLORS[sp.group] || '#666' }} />
+                  <span className="trade-tag-name">{sp.name}</span>
+                  <button
+                    type="button"
+                    className="trade-tag-remove"
+                    onClick={() => setReceiveProps(receiveProps.filter(x => x !== id))}
+                  >
+                    ×
+                  </button>
+                </div>
+              );
+            })}
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', maxHeight: '80px', overflowY: 'auto' }}>
-            {targetProps.map(sp => (
-              <label key={sp.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.75rem' }}>
-                <input
-                  type="checkbox"
-                  checked={receiveProps.includes(sp.id)}
-                  onChange={() => toggleProp(receiveProps, setReceiveProps, sp.id)}
-                  style={{ accentColor: 'var(--gold)' }}
-                />
-                <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: GROUP_COLORS[sp.group] || '#666' }} />
-                {sp.name}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <button className="btn btn-primary btn-full btn-sm" onClick={handlePropose} disabled={!targetId} style={{ marginTop: '4px' }}>
         Propose Trade

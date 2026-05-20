@@ -301,8 +301,9 @@ export default function App() {
               </div>
 
               <div className="divider" style={{ marginTop: '8px' }} />
-              <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                Send the room code to your friends. Minimum 2 players are required to start.
+              <p style={{ fontSize: '0.7rem', color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                Send the room code to your friends. Minimum 2 players are required to start.<br />
+                <span style={{ color: 'var(--gold)', fontWeight: 600 }}>Rules:</span> Landing exactly on GO awards a 25% extra bonus. Players with a negative balance cannot roll the dice until they mortgage properties or sell houses to raise cash.
               </p>
             </div>
           </div>

@@ -186,7 +186,7 @@ export default function GameBoard({ room, myId, socket, showToast }) {
           return (
             <div
               key={space.id}
-              className={`${getCellClass(space.id)} ${isOwned ? 'owned' : ''}`}
+              className={`${getCellClass(space.id)} ${isOwned ? 'owned' : ''} cell-type-${space.type}${isCorner ? ` corner-${space.id}` : ''}`}
               style={{
                 gridRow: row,
                 gridColumn: col,

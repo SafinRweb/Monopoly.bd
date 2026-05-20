@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { BOARD_SPACES } from '../boardData';
 
 export default function GameCenter({ room, socket, myId, showToast }) {
@@ -7,13 +7,28 @@ export default function GameCenter({ room, socket, myId, showToast }) {
   const me = room.players.find(p => p.id === myId);
   const [rolling, setRolling] = useState(false);
   const [hasRolled, setHasRolled] = useState(false);
+  const [awaitingEndTurn, setAwaitingEndTurn] = useState(false);
 
-  // Track if we've rolled this turn
+  // Track turn changes - reset hasRolled when turn index changes
   const prevTurnIndex = useRef(room.turnIndex);
   if (prevTurnIndex.current !== room.turnIndex) {
     prevTurnIndex.current = room.turnIndex;
     setHasRolled(false);
+    setAwaitingEndTurn(false);
   }
+
+  // Handle doubles re-roll: when awaiting end turn and server confirms (logs update but turn stays)
+  const prevLogsLen = useRef(room.logs.length);
+  useEffect(() => {
+    if (room.logs.length !== prevLogsLen.current) {
+      prevLogsLen.current = room.logs.length;
+      if (awaitingEndTurn && isMyTurn) {
+        // Server confirmed doubles - allow another roll
+        setAwaitingEndTurn(false);
+        setHasRolled(false);
+      }
+    }
+  }, [room.logs.length, awaitingEndTurn, isMyTurn]);
 
   const handleRoll = () => {
     if (!isMyTurn || hasRolled || rolling) return;
@@ -27,8 +42,9 @@ export default function GameCenter({ room, socket, myId, showToast }) {
 
   const handleEndTurn = () => {
     if (!isMyTurn) return;
+    setAwaitingEndTurn(true);
     socket.emit('end_turn', { roomCode: room.code });
-    setHasRolled(false);
+    // Do NOT reset hasRolled here - wait for server to confirm turn change
   };
 
   const handleBuy = () => {
@@ -82,7 +98,7 @@ export default function GameCenter({ room, socket, myId, showToast }) {
         )}
         {isMyTurn && (
           <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-            Balance: <span style={{ color: 'var(--green)', fontWeight: 700 }}>
+            Balance: <span style={{ color: me?.balance < 0 ? 'var(--red)' : 'var(--green)', fontWeight: 700 }}>
               {formatTakaLocal(me?.balance)}
             </span>
           </div>
@@ -102,43 +118,55 @@ export default function GameCenter({ room, socket, myId, showToast }) {
       {/* Action Buttons */}
       {isMyTurn ? (
         <div className="action-buttons">
+          {/* Negative balance warning */}
+          {me?.balance < 0 && (
+            <div style={{
+              color: 'var(--red)',
+              fontSize: '0.72rem',
+              fontWeight: 600,
+              textAlign: 'center',
+              padding: '6px 8px',
+              background: 'var(--red-soft)',
+              border: '1px solid rgba(248,81,73,0.15)',
+              borderRadius: 'var(--radius-sm)',
+              lineHeight: 1.3
+            }}>
+              ⚠️ Negative balance! You cannot roll the dice or end your turn. Mortgage properties or sell houses to raise cash.
+            </div>
+          )}
+
           {/* Roll */}
-          {!hasRolled && (
-            <div style={{ width: '100%' }}>
-              {me?.balance < 0 && (
-                <div style={{
-                  color: 'var(--red)',
-                  fontSize: '0.72rem',
-                  fontWeight: 600,
-                  textAlign: 'center',
-                  padding: '6px 8px',
-                  background: 'var(--red-soft)',
-                  border: '1px solid rgba(248,81,73,0.15)',
-                  borderRadius: 'var(--radius-sm)',
-                  marginBottom: '8px',
-                  lineHeight: 1.3
-                }}>
-                  Negative balance! Mortgage properties or sell houses to raise cash before you can roll!
-                </div>
+          {!hasRolled && !awaitingEndTurn && (
+            <button
+              className="btn btn-primary btn-full"
+              onClick={handleRoll}
+              disabled={rolling || me?.balance < 0}
+              id="btn-roll-dice"
+              style={{ padding: '10px 18px', fontSize: '0.88rem' }}
+            >
+              {rolling ? (
+                <><div className="spinner" /> Rolling...</>
+              ) : (
+                'Roll Dice'
               )}
-              <button
-                className="btn btn-primary btn-full"
-                onClick={handleRoll}
-                disabled={rolling || me?.balance < 0}
-                id="btn-roll-dice"
-                style={{ padding: '10px 18px', fontSize: '0.88rem' }}
-              >
-                {rolling ? (
-                  <><div className="spinner" /> Rolling...</>
-                ) : (
-                  'Roll Dice'
-                )}
-              </button>
+            </button>
+          )}
+
+          {/* Awaiting server response */}
+          {awaitingEndTurn && (
+            <div style={{
+              textAlign: 'center',
+              fontSize: '0.78rem',
+              color: 'var(--text-muted)',
+              padding: '8px',
+            }}>
+              <div className="spinner" style={{ margin: '0 auto 4px' }} />
+              Processing...
             </div>
           )}
 
           {/* Jail actions */}
-          {!hasRolled && activePlayer?.inJail && (
+          {!hasRolled && !awaitingEndTurn && activePlayer?.inJail && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', width: '100%' }}>
               <button className="btn btn-secondary btn-sm btn-full" onClick={handleJailPay} id="btn-pay-jail">
                 Pay 5,000 Fine
@@ -159,40 +187,17 @@ export default function GameCenter({ room, socket, myId, showToast }) {
           )}
 
           {/* End Turn */}
-          {hasRolled && !activePlayer?.inJail && (
-            <div style={{ width: '100%' }}>
-              {me?.balance < 0 && (
-                <div style={{
-                  color: 'var(--red)',
-                  fontSize: '0.72rem',
-                  fontWeight: 600,
-                  textAlign: 'center',
-                  padding: '6px 8px',
-                  background: 'var(--red-soft)',
-                  border: '1px solid rgba(248,81,73,0.15)',
-                  borderRadius: 'var(--radius-sm)',
-                  marginBottom: '8px',
-                  lineHeight: 1.3
-                }}>
-                  Negative balance! You must mortgage properties or sell houses to raise cash before you can end your turn.
-                </div>
-              )}
-              <button
-                className="btn btn-secondary btn-full"
-                onClick={handleEndTurn}
-                disabled={me?.balance < 0}
-                id="btn-end-turn"
-                style={{ padding: '10px 18px', fontSize: '0.88rem' }}
-              >
-                End Turn
-              </button>
-            </div>
+          {hasRolled && !activePlayer?.inJail && !awaitingEndTurn && (
+            <button
+              className="btn btn-secondary btn-full"
+              onClick={handleEndTurn}
+              disabled={me?.balance < 0}
+              id="btn-end-turn"
+              style={{ padding: '10px 18px', fontSize: '0.88rem' }}
+            >
+              End Turn
+            </button>
           )}
-
-          {/* Bankrupt */}
-          <button className="btn btn-danger btn-sm btn-full" onClick={handleBankrupt} id="btn-bankrupt" style={{ marginTop: '4px', opacity: 0.8 }}>
-            Declare Bankruptcy
-          </button>
         </div>
       ) : (
         <div style={{
@@ -207,6 +212,7 @@ export default function GameCenter({ room, socket, myId, showToast }) {
           Waiting for <strong>{activePlayer?.name}</strong> to take action
         </div>
       )}
+
     </div>
   );
 }

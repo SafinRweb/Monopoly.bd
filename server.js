@@ -775,7 +775,11 @@ function movePlayer(room, player, steps, roomCode) {
   room.logs.push(`${player.name} moved from ${BOARD_SPACES[oldPos].name} to ${BOARD_SPACES[player.position].name}.`);
 
   // Pass GO check
-  if (player.position < oldPos) {
+  if (player.position === 0) {
+    const landedSalary = Math.round(room.settings.salary * 1.25);
+    player.balance += landedSalary;
+    room.logs.push(`${player.name} landed on GO and collected ৳${landedSalary.toLocaleString()} (with 25% extra)!`);
+  } else if (player.position < oldPos) {
     player.balance += room.settings.salary;
     room.logs.push(`${player.name} passed GO and collected ৳${room.settings.salary.toLocaleString()}!`);
   }
@@ -831,8 +835,9 @@ function drawCard(room, type, player) {
   switch (card.action) {
     case "advance_to_go":
       player.position = 0;
-      player.balance += room.settings.salary;
-      room.logs.push(`Passed GO and collected ৳${room.settings.salary.toLocaleString()}.`);
+      const landedSalary = Math.round(room.settings.salary * 1.25);
+      player.balance += landedSalary;
+      room.logs.push(`Landed on GO and collected ৳${landedSalary.toLocaleString()} (with 25% extra).`);
       break;
     
     case "advance_to_property":
